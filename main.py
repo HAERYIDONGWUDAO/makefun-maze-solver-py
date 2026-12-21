@@ -14,11 +14,11 @@ import os
 _WALL = bytes(1 if i in (35, 10) else 0 for i in range(256))
 
 
-def solve_maze(raw):
+def solve_maze(raw, _wall=_WALL):
     nl = raw.find(b"\n")
     stride = (nl if nl >= 0 else len(raw)) + 1
     grid = b"#" * stride + raw + b"\n" + b"#" * stride
-    vis = bytearray(grid.translate(_WALL))
+    vis = bytearray(grid.translate(_wall))
     s = grid.find(b"S")
     e = grid.find(b"E")
     n = len(grid)
