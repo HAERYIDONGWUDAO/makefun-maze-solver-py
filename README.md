@@ -2,7 +2,7 @@
 
 Platform: make.fun
 Competition: Fastest Python 3.13 Maze Shortest-Path Solver
-Link: https://make.fun/bounty/u-anhtan7d123-fastest-python-3-13-maze-shortest-path-8cffe447
+Link: [Fastest Python 3.13 Maze Shortest-Path Solver on make.fun](https://make.fun/bounty/u-anhtan7d123-fastest-python-3-13-maze-shortest-path-8cffe447)
 
 ![make.fun](https://make.fun/badge/u-anhtan7d123-fastest-python-3-13-maze-shortest-path-8cffe447.svg)
 ![rank](https://make.fun/badge/u-anhtan7d123-fastest-python-3-13-maze-shortest-path-8cffe447/HAERYIDONGWUDAO/makefun-maze-solver-py/rank.svg)
