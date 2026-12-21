@@ -1,127 +1,136 @@
 import os
 
-# Fastest Python 3.13 Maze Shortest-Path Solver (make.fun)
-# Bidirectional breadth-first search, one level at a time, always expanding
-# the smaller frontier, with the four neighbour checks unrolled. The maze
-# bytes stay flat: each row is followed by its newline, which acts as a
-# wall on the right, the previous row's newline guards the left, and a
-# padded wall row above and below stops vertical moves, so the inner loop
-# needs no bounds checks. A translated bytearray marks walls (1), cells
-# reached from S (2) and cells reached from E (3); two int lists hold the
-# exact distance of every reached cell, so the first meeting edge gives
-# the exact shortest-path length. Standard library only (os).
+# Maze shortest path for the make.fun Python 3.13 speed bounty.
+#
+# Strategy: meet in the middle. Grow a breadth-first wave from the start
+# cell and another from the goal cell, always expanding whichever wave is
+# currently narrower, one whole level at a time. Because both waves move
+# in unit steps, the first edge that touches the other wave closes a
+# shortest route, and its length is the sum of the two known distances.
+#
+# Layout trick: keep the maze as one flat bytes object. Every row ends
+# with a newline byte, and newlines are treated as walls, so stepping
+# left or right can never wrap into the neighbouring row. One extra
+# wall row is glued above and below, which likewise absorbs vertical
+# steps. With those guards in place the expansion loop needs no bounds
+# tests at all: it only inspects a state byte per neighbour.
+#
+# State bytes: 1 means wall, 2 means claimed by the start wave, 3 means
+# claimed by the goal wave, 0 means still free. Two parallel lists store
+# the exact distance at which each claimed cell was reached, which is
+# what makes the meeting-edge total exact rather than an estimate.
 
-_WALL = bytes(1 if i in (35, 10) else 0 for i in range(256))
+_TRANSLATE = bytes(1 if byte in (35, 10) else 0 for byte in range(256))
 
 
-def solve_maze(raw, _wall=_WALL):
-    nl = raw.find(b"\n")
-    stride = (nl if nl >= 0 else len(raw)) + 1
-    grid = b"#" * stride + raw + b"\n" + b"#" * stride
-    vis = bytearray(grid.translate(_wall))
-    s = grid.find(b"S")
-    e = grid.find(b"E")
-    n = len(grid)
-    dist_a = [-1] * n
-    dist_b = [-1] * n
-    vis[s] = 2
-    vis[e] = 3
-    dist_a[s] = 0
-    dist_b[e] = 0
-    front_a = [s]
-    front_b = [e]
-    depth_a = 0
-    depth_b = 0
-    while front_a and front_b:
-        if len(front_a) <= len(front_b):
-            depth_a += 1
-            nxt = []
-            append = nxt.append
-            for p in front_a:
-                q = p - stride
-                v = vis[q]
-                if v == 0:
-                    vis[q] = 2
-                    dist_a[q] = depth_a
-                    append(q)
-                elif v == 3:
-                    return depth_a + dist_b[q]
-                q = p + stride
-                v = vis[q]
-                if v == 0:
-                    vis[q] = 2
-                    dist_a[q] = depth_a
-                    append(q)
-                elif v == 3:
-                    return depth_a + dist_b[q]
-                q = p - 1
-                v = vis[q]
-                if v == 0:
-                    vis[q] = 2
-                    dist_a[q] = depth_a
-                    append(q)
-                elif v == 3:
-                    return depth_a + dist_b[q]
-                q = p + 1
-                v = vis[q]
-                if v == 0:
-                    vis[q] = 2
-                    dist_a[q] = depth_a
-                    append(q)
-                elif v == 3:
-                    return depth_a + dist_b[q]
-            front_a = nxt
+def shortest(raw, table=_TRANSLATE):
+    cut = raw.find(b"\n")
+    width = (cut if cut >= 0 else len(raw)) + 1
+    board = b"#" * width + raw + b"\n" + b"#" * width
+    state = bytearray(board.translate(table))
+    start = board.find(b"S")
+    goal = board.find(b"E")
+    cells = len(board)
+    from_start = [-1] * cells
+    from_goal = [-1] * cells
+    state[start] = 2
+    state[goal] = 3
+    from_start[start] = 0
+    from_goal[goal] = 0
+    wave_start = [start]
+    wave_goal = [goal]
+    level_start = 0
+    level_goal = 0
+    while wave_start and wave_goal:
+        if len(wave_start) <= len(wave_goal):
+            level_start += 1
+            fresh = []
+            push = fresh.append
+            for pos in wave_start:
+                nxt = pos - width
+                mark = state[nxt]
+                if mark == 0:
+                    state[nxt] = 2
+                    from_start[nxt] = level_start
+                    push(nxt)
+                elif mark == 3:
+                    return level_start + from_goal[nxt]
+                nxt = pos + width
+                mark = state[nxt]
+                if mark == 0:
+                    state[nxt] = 2
+                    from_start[nxt] = level_start
+                    push(nxt)
+                elif mark == 3:
+                    return level_start + from_goal[nxt]
+                nxt = pos - 1
+                mark = state[nxt]
+                if mark == 0:
+                    state[nxt] = 2
+                    from_start[nxt] = level_start
+                    push(nxt)
+                elif mark == 3:
+                    return level_start + from_goal[nxt]
+                nxt = pos + 1
+                mark = state[nxt]
+                if mark == 0:
+                    state[nxt] = 2
+                    from_start[nxt] = level_start
+                    push(nxt)
+                elif mark == 3:
+                    return level_start + from_goal[nxt]
+            wave_start = fresh
         else:
-            depth_b += 1
-            nxt = []
-            append = nxt.append
-            for p in front_b:
-                q = p - stride
-                v = vis[q]
-                if v == 0:
-                    vis[q] = 3
-                    dist_b[q] = depth_b
-                    append(q)
-                elif v == 2:
-                    return depth_b + dist_a[q]
-                q = p + stride
-                v = vis[q]
-                if v == 0:
-                    vis[q] = 3
-                    dist_b[q] = depth_b
-                    append(q)
-                elif v == 2:
-                    return depth_b + dist_a[q]
-                q = p - 1
-                v = vis[q]
-                if v == 0:
-                    vis[q] = 3
-                    dist_b[q] = depth_b
-                    append(q)
-                elif v == 2:
-                    return depth_b + dist_a[q]
-                q = p + 1
-                v = vis[q]
-                if v == 0:
-                    vis[q] = 3
-                    dist_b[q] = depth_b
-                    append(q)
-                elif v == 2:
-                    return depth_b + dist_a[q]
-            front_b = nxt
+            level_goal += 1
+            fresh = []
+            push = fresh.append
+            for pos in wave_goal:
+                nxt = pos - width
+                mark = state[nxt]
+                if mark == 0:
+                    state[nxt] = 3
+                    from_goal[nxt] = level_goal
+                    push(nxt)
+                elif mark == 2:
+                    return level_goal + from_start[nxt]
+                nxt = pos + width
+                mark = state[nxt]
+                if mark == 0:
+                    state[nxt] = 3
+                    from_goal[nxt] = level_goal
+                    push(nxt)
+                elif mark == 2:
+                    return level_goal + from_start[nxt]
+                nxt = pos - 1
+                mark = state[nxt]
+                if mark == 0:
+                    state[nxt] = 3
+                    from_goal[nxt] = level_goal
+                    push(nxt)
+                elif mark == 2:
+                    return level_goal + from_start[nxt]
+                nxt = pos + 1
+                mark = state[nxt]
+                if mark == 0:
+                    state[nxt] = 3
+                    from_goal[nxt] = level_goal
+                    push(nxt)
+                elif mark == 2:
+                    return level_goal + from_start[nxt]
+            wave_goal = fresh
     return -1
 
 
-def main():
-    in_dir = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
-    name = os.listdir(in_dir)[0]
-    with open(os.path.join(in_dir, name), "rb") as f:
-        data = f.read()
-    answers = [str(solve_maze(m)) for m in data.rstrip(b"\n").split(b"\n\n")]
-    out_name = name[:-3] + ".out" if name.endswith(".in") else name + ".out"
-    with open(os.path.join(out_dir, out_name), "w") as f:
-        f.write("\n".join(answers) + "\n")
+def run():
+    source = os.environ.get("MAKEFUN_INPUT_DIR", "/input")
+    target = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    filename = os.listdir(source)[0]
+    with open(os.path.join(source, filename), "rb") as handle:
+        payload = handle.read()
+    lines = [str(shortest(chunk)) for chunk in payload.rstrip(b"\n").split(b"\n\n")]
+    output_name = filename[:-3] + ".out" if filename.endswith(".in") else filename + ".out"
+    with open(os.path.join(target, output_name), "w") as handle:
+        handle.write("\n".join(lines) + "\n")
 
 
-main()
+run()
